@@ -1,0 +1,21 @@
+import React from "react"
+import { ScheduleCalendar } from "@/components/ScheduleCalendar"
+
+export default function SchedulePage() {
+  return (
+    <div className="min-h-screen bg-background">
+      <div className="container mx-auto px-ds-4 py-ds-6">
+        <div className="mb-ds-6">
+          <h1 className="font-heading text-4xl font-semibold text-foreground mb-ds-2">
+            Content Planning
+          </h1>
+          <p className="font-body text-lg text-muted-foreground">
+            Plan en schedule uw content voor verschillende platforms
+          </p>
+        </div>
+
+        <ScheduleCalendar />
+      </div>
+    </div>
+  )
+}

@@ -1,0 +1,334 @@
+// Prisma schema file
+// learn more: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+// Basic configuration model (required for Prisma client generation)
+model Setting {
+  id          String   @id @default(cuid())
+  key         String   @unique
+  value       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+// AI Agent Configuration
+model Agent {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  webhookUrl  String
+  isActive    Boolean  @default(true)
+  timeout     Int      @default(30000) // milliseconds
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  submissions Submission[]
+}
+
+// Form submissions to agents
+model Submission {
+  id           String   @id @default(cuid())
+  agentId      String
+  subject      String
+  description  String
+  ideas        String?
+  otherUrls    String? // Comma-separated URLs
+  status       String   @default("pending") // pending, processing, completed, failed
+  responseData String?    // Raw webhook response as JSON string
+  errorMessage String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  agent        Agent    @relation(fields: [agentId], references: [id])
+  mediaFiles   MediaFile[]
+  generatedPosts Post[]
+}
+
+// Media files (images/videos)
+model MediaFile {
+  id           String   @id @default(cuid())
+  submissionId String
+  fileName     String
+  fileType     String   // image/video
+  fileUrl      String
+  fileSize     Int
+  mimeType     String
+  createdAt    DateTime @default(now())
+
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+}
+
+// Generated social media posts
+model Post {
+  id           String   @id @default(cuid())
+  submissionId String
+  platform     String?  // twitter, instagram, linkedin, etc.
+  content      String
+  editedContent String? // User-edited version
+  metadata     String?    // Additional platform-specific data as JSON string
+  isSelected   Boolean  @default(false)
+  isSaved      Boolean  @default(false)
+  scheduledFor DateTime?
+  publishedAt  DateTime?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  submission   Submission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+}
+
+// AI Prompt Management System Models
+
+// Company organization for multi-tenant prompt management
+model Company {
+  id          String   @id @default(cuid())
+  name        String
+  subdomain   String?  @unique
+  settings    String?    // Company-wide configurations as JSON string
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  agents      AIAgent[]
+  users       CompanyUser[]
+}
+
+// User-Company relationship for access control
+model CompanyUser {
+  id        String   @id @default(cuid())
+  companyId String
+  email     String
+  role      String   @default("user") // admin, editor, user
+  createdAt DateTime @default(now())
+
+  company   Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, email])
+}
+
+// AI Agent profiles with editable prompts and configurations
+model AIAgent {
+  id          String   @id @default(cuid())
+  name        String
+  description String?
+  companyId   String?  // null = global/default
+  isDefault   Boolean  @default(false)
+  isActive    Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  company            Company?            @relation(fields: [companyId], references: [id])
+  categoryPrompts    CategoryPrompt[]
+  technicalConfig    TechnicalConfig?
+  writingInstructions WritingInstructions?
+  generatedContent   Content[]          // Track what this agent generated
+}
+
+// Editable category-specific system prompts
+model CategoryPrompt {
+  id        String   @id @default(cuid())
+  agentId   String
+  category  String   // "Workshop Ervaringen", "Team Building", etc.
+  name      String
+  icon      String
+  description String
+  prompt    String
+  keyPoints String // Comma-separated key points
+  tone      String
+  focus     String
+  isDefault Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  agent     AIAgent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+
+  @@unique([agentId, category])
+}
+
+// Technical configuration for AI model parameters
+model TechnicalConfig {
+  id             String   @id @default(cuid())
+  agentId        String   @unique
+  model          String
+  temperature    Float
+  maxTokens      Int
+  responseFormat String
+  isDefault      Boolean  @default(false)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  agent          AIAgent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+}
+
+// Writing instructions and user prompt templates
+model WritingInstructions {
+  id                    String   @id @default(cuid())
+  agentId               String   @unique
+  userPromptTemplate    String
+  contentRequirements   String // Comma-separated requirements
+  languageGuidelines    String // Comma-separated guidelines
+  seoOptimization       String // Comma-separated SEO rules
+  outputFormat          String     // JSON structure for output format as string
+  isDefault             Boolean  @default(false)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  agent                 AIAgent  @relation(fields: [agentId], references: [id], onDelete: Cascade)
+}
+
+// Dutch Content Generation Platform Models
+
+// Content brief for generating Dutch content
+model ContentBrief {
+  id              String   @id @default(cuid())
+  title           String
+  businessType    String   // restaurant, retailer, service-provider, etc.
+  targetAudience  String
+  contentType     String   // social-media, blog, email, etc.
+  tone            String   // formal, casual, friendly, professional
+  keyMessages     String
+  callToAction    String?
+  keywords        String? // Comma-separated Dutch keywords
+  brandVoice      String?
+  constraints     String? // Special requirements or limitations
+  language        String   @default("nl") // Dutch by default
+  status          String   @default("draft") // draft, active, archived
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  contents        Content[]
+  campaigns       Campaign[]
+  mediaAssets     MediaAsset[]
+}
+
+// Generated Dutch content pieces
+model Content {
+  id              String   @id @default(cuid())
+  briefId         String
+  agentId         String?  // Track which AI agent generated this content
+  title           String
+  content         String
+  contentType     String   // social-post, blog-article, email-template, etc.
+  platform        String?  // linkedin, instagram, facebook, website
+  language        String   @default("nl")
+  tone            String
+  wordCount       Int?
+  readingTime     Int?     // estimated reading time in minutes
+  seoScore        Float?   // SEO optimization score (0-100)
+  engagementScore Float?   // predicted engagement score (0-100)
+  metadata        String?    // platform-specific metadata, hashtags, etc. as JSON string
+  status          String   @default("draft") // draft, review, approved, published
+  version         Int      @default(1)
+  isTemplate      Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  brief           ContentBrief @relation(fields: [briefId], references: [id], onDelete: Cascade)
+  agent           AIAgent?     @relation(fields: [agentId], references: [id])
+  approvalFlows   ApprovalFlow[]
+  mediaAssets     MediaAsset[]
+  campaigns       CampaignContent[]
+}
+
+// Marketing campaigns for Dutch market
+model Campaign {
+  id              String   @id @default(cuid())
+  briefId         String?
+  name            String
+  description     String
+  targetMarket    String   // netherlands, belgium, dutch-speaking
+  startDate       DateTime
+  endDate         DateTime?
+  budget          Float?
+  currency        String   @default("EUR")
+  platforms       String? // Comma-separated: linkedin, instagram, facebook, google-ads, etc.
+  objectives      String // brand-awareness, lead-generation, sales, etc.
+  kpis            String? // Comma-separated: reach, engagement, conversions, etc.
+  status          String   @default("planning") // planning, active, paused, completed
+  performance     String?    // performance metrics and analytics as JSON string
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  brief           ContentBrief? @relation(fields: [briefId], references: [id])
+  contents        CampaignContent[]
+  mediaAssets     MediaAsset[]
+}
+
+// Media assets for Dutch content
+model MediaAsset {
+  id              String   @id @default(cuid())
+  briefId         String?
+  contentId       String?
+  campaignId      String?
+  fileName        String
+  originalName    String
+  fileType        String   // image, video, audio, document
+  mimeType        String
+  fileSize        Int      // size in bytes
+  fileUrl         String
+  thumbnailUrl    String?
+  altText         String?  // for accessibility
+  description     String?
+  tags            String? // Comma-separated searchable tags
+  dimensions      String?    // width, height for images/videos as JSON string
+  duration        Int?     // duration in seconds for video/audio
+  language        String   @default("nl")
+  usage           String   @default("content") // content, background, logo, etc.
+  status          String   @default("active") // active, archived, deleted
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  brief           ContentBrief? @relation(fields: [briefId], references: [id])
+  content         Content?      @relation(fields: [contentId], references: [id])
+  campaign        Campaign?     @relation(fields: [campaignId], references: [id])
+}
+
+// Approval workflow for Dutch content
+model ApprovalFlow {
+  id              String   @id @default(cuid())
+  contentId       String
+  approverEmail   String
+  approverName    String?
+  stepNumber      Int      // order of approval steps
+  stepName        String   // legal-review, brand-review, final-approval, etc.
+  status          String   @default("pending") // pending, approved, rejected, skipped
+  feedback        String?
+  approvedAt      DateTime?
+  rejectedAt      DateTime?
+  deadline        DateTime?
+  isRequired      Boolean  @default(true)
+  notificationSent Boolean @default(false)
+  reminderCount   Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  content         Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([contentId, stepNumber])
+}
+
+// Junction table for many-to-many relationship between campaigns and content
+model CampaignContent {
+  id              String   @id @default(cuid())
+  campaignId      String
+  contentId       String
+  scheduledAt     DateTime?
+  publishedAt     DateTime?
+  performance     String?    // clicks, impressions, engagement for this content in this campaign as JSON string
+  status          String   @default("scheduled") // scheduled, published, paused
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  campaign        Campaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  content         Content  @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([campaignId, contentId])
+}
+
